@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Layout from './components/Layout.jsx'
 import SearchForm from './components/SearchForm.jsx'
 import ExecutionViewer from './components/ExecutionViewer.jsx'
+import { strToU8, zipSync } from 'fflate'
 import { getExecution, getWorkflow } from './services/n8nApi.js'
 
 export default function App() {
@@ -50,11 +51,16 @@ export default function App() {
       const all = await Promise.all(
         executions.map(e => getExecution(credentials.n8nUrl, credentials.apiKey, e.id))
       )
-      const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' })
+      const files = {}
+      for (const exec of all) {
+        files[`execution-${exec.id}.json`] = strToU8(JSON.stringify(exec, null, 2))
+      }
+      const zip = zipSync(files)
+      const blob = new Blob([zip], { type: 'application/zip' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `executions-${Date.now()}.json`
+      a.download = `executions-${Date.now()}.zip`
       a.click()
       URL.revokeObjectURL(url)
     } catch (err) {

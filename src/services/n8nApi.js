@@ -71,17 +71,41 @@ export async function getWorkflowIdByWebhook(n8nUrl, apiKey, webhookUrl) {
   const webhookSegments = webhookPath.split('/').filter(Boolean)
   const hookId = webhookSegments[webhookSegments.length - 1]
 
-  const res = await proxyFetch(n8nUrl, '/workflows', apiKey, { limit: 250 })
-  if (!res.ok) throw new Error(`n8n API error: ${res.status}`)
-  const { data: workflows } = await res.json()
-
-  for (const workflow of workflows) {
-    for (const node of workflow.nodes || []) {
+  function matchesWebhook(nodes) {
+    for (const node of nodes) {
       const nodePath = node.parameters?.path || ''
       if (nodePath && (nodePath === hookId || webhookPath.endsWith('/' + nodePath))) {
-        return workflow.id
+        return true
       }
     }
+    return false
   }
+
+  let cursor = undefined
+  while (true) {
+    const params = { limit: 250 }
+    if (cursor) params.cursor = cursor
+
+    const res = await proxyFetch(n8nUrl, '/workflows', apiKey, params)
+    if (!res.ok) throw new Error(`n8n API error: ${res.status}`)
+    const result = await res.json()
+    const workflows = result.data || []
+
+    for (const workflow of workflows) {
+      const nodes = workflow.nodes?.length ? workflow.nodes : await getWorkflowNodes(n8nUrl, apiKey, workflow.id)
+      if (matchesWebhook(nodes)) return workflow.id
+    }
+
+    if (!result.nextCursor) break
+    cursor = result.nextCursor
+  }
+
   throw new Error(`Workflow not found for webhook URL`)
+}
+
+async function getWorkflowNodes(n8nUrl, apiKey, workflowId) {
+  const res = await proxyFetch(n8nUrl, `/workflows/${workflowId}`, apiKey)
+  if (!res.ok) return []
+  const wf = await res.json()
+  return wf.nodes || []
 }

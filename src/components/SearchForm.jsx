@@ -1,5 +1,40 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { findExecutionsInRange, getExecution, getWorkflowIdByWebhook } from '../services/n8nApi.js'
+
+const SESSION_CREDS_KEY = 'n8n_credentials'
+const SESSION_SEARCHES_KEY = 'n8n_recent_searches'
+const MAX_RECENT = 5
+
+function loadCredentials() {
+  try { return JSON.parse(sessionStorage.getItem(SESSION_CREDS_KEY) || 'null') } catch { return null }
+}
+
+function loadRecentSearches() {
+  try { return JSON.parse(sessionStorage.getItem(SESSION_SEARCHES_KEY) || '[]') } catch { return [] }
+}
+
+function saveCredentials(n8nUrl, apiKey) {
+  sessionStorage.setItem(SESSION_CREDS_KEY, JSON.stringify({ n8nUrl, apiKey }))
+}
+
+function saveSearch(entry) {
+  const prev = loadRecentSearches()
+  const deduped = prev.filter(s =>
+    !(s.workflowId === entry.workflowId && s.webhookUrl === entry.webhookUrl &&
+      s.dateMode === entry.dateMode && s.specificDate === entry.specificDate &&
+      s.rangeStart === entry.rangeStart && s.rangeEnd === entry.rangeEnd)
+  )
+  const next = [entry, ...deduped].slice(0, MAX_RECENT)
+  sessionStorage.setItem(SESSION_SEARCHES_KEY, JSON.stringify(next))
+}
+
+function searchLabel(s) {
+  const id = s.workflowId || s.webhookUrl || '—'
+  const date = s.dateMode === 'specific'
+    ? s.specificDate
+    : `${s.rangeStart?.slice(0, 16)} → ${s.rangeEnd?.slice(0, 16)}`
+  return { id, date }
+}
 
 function Field({ label, id, required, children }) {
   return (
@@ -13,16 +48,41 @@ function Field({ label, id, required, children }) {
 }
 
 export default function SearchForm({ onExecutionReady, onExecutionsReady }) {
-  const [n8nUrl, setN8nUrl] = useState('')
-  const [apiKey, setApiKey] = useState('')
+  const saved = loadCredentials()
+  const [n8nUrl, setN8nUrl] = useState(saved?.n8nUrl || '')
+  const [apiKey, setApiKey] = useState(saved?.apiKey || '')
   const [workflowId, setWorkflowId] = useState('')
   const [webhookUrl, setWebhookUrl] = useState('')
-  const [dateMode, setDateMode] = useState('specific') // 'specific' | 'range'
+  const [dateMode, setDateMode] = useState('specific')
   const [specificDate, setSpecificDate] = useState('')
   const [rangeStart, setRangeStart] = useState('')
   const [rangeEnd, setRangeEnd] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [recentSearches, setRecentSearches] = useState(loadRecentSearches)
+  const [showRecent, setShowRecent] = useState(false)
+  const recentRef = useRef(null)
+
+  useEffect(() => {
+    function handleClick(e) {
+      if (recentRef.current && !recentRef.current.contains(e.target)) setShowRecent(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [])
+
+  function applySearch(s) {
+    setN8nUrl(s.n8nUrl || '')
+    setApiKey(s.apiKey || '')
+    setWorkflowId(s.workflowId || '')
+    setWebhookUrl(s.webhookUrl || '')
+    setDateMode(s.dateMode || 'specific')
+    setSpecificDate(s.specificDate || '')
+    setRangeStart(s.rangeStart || '')
+    setRangeEnd(s.rangeEnd || '')
+    setShowRecent(false)
+    setError('')
+  }
 
   async function handleJsonFile(e) {
     const file = e.target.files[0]
@@ -30,7 +90,6 @@ export default function SearchForm({ onExecutionReady, onExecutionsReady }) {
     try {
       const text = await file.text()
       const parsed = JSON.parse(text)
-      // n8n wraps single-execution exports as { data: { ...execution } }
       const exec = parsed?.data?.id !== undefined ? parsed.data : parsed
       onExecutionReady(exec)
     } catch {
@@ -68,6 +127,15 @@ export default function SearchForm({ onExecutionReady, onExecutionsReady }) {
         startedAfter = new Date(rangeStart).toISOString()
         startedBefore = new Date(rangeEnd).toISOString()
       }
+
+      saveCredentials(n8nUrl.trim(), apiKey.trim())
+      const entry = {
+        n8nUrl: n8nUrl.trim(), apiKey: apiKey.trim(),
+        workflowId: workflowId.trim(), webhookUrl: webhookUrl.trim(),
+        dateMode, specificDate, rangeStart, rangeEnd,
+      }
+      saveSearch(entry)
+      setRecentSearches(loadRecentSearches())
 
       const list = await findExecutionsInRange(n8nUrl.trim(), apiKey.trim(), wfId, startedAfter, startedBefore)
       if (list.length === 0) { setError('No executions found for the given criteria'); return }
@@ -112,6 +180,41 @@ export default function SearchForm({ onExecutionReady, onExecutionsReady }) {
         </div>
 
         <form onSubmit={handleSearch} noValidate className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
+          {/* Recent searches */}
+          {recentSearches.length > 0 && (
+            <div className="relative" ref={recentRef}>
+              <button
+                type="button"
+                onClick={() => setShowRecent(v => !v)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50"
+              >
+                <span>Últimas buscas</span>
+                <svg xmlns="http://www.w3.org/2000/svg" className={`w-4 h-4 transition-transform ${showRecent ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              {showRecent && (
+                <ul className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden">
+                  {recentSearches.map((s, i) => {
+                    const { id, date } = searchLabel(s)
+                    return (
+                      <li key={i}>
+                        <button
+                          type="button"
+                          onClick={() => applySearch(s)}
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-0"
+                        >
+                          <div className="text-sm font-medium text-gray-800 truncate">{id}</div>
+                          <div className="text-xs text-gray-400">{date}</div>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
           <Field label="n8n URL" id="n8nUrl" required>
             <input id="n8nUrl" type="url" value={n8nUrl} onChange={e => setN8nUrl(e.target.value)}
               placeholder="http://your-n8n-instance.com" className={inputClass} />
@@ -166,6 +269,16 @@ export default function SearchForm({ onExecutionReady, onExecutionsReady }) {
             className="w-full bg-gray-900 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
             {loading ? 'Searching…' : 'Search'}
           </button>
+
+          <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-2">
+            Datas muito antigas levam mais tempo para serem buscadas devido a limitações da API do n8n.
+          </p>
+
+          {!workflowId.trim() && webhookUrl.trim() && (
+            <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-2">
+              A busca por Webhook URL percorre todos os workflows do n8n um a um, o que pode ser lento dependendo da quantidade de workflows cadastrados.
+            </p>
+          )}
         </form>
 
         {/* JSON file upload */}
