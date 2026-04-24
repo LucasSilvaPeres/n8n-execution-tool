@@ -1,4 +1,4 @@
-const GITHUB_URL = 'https://github.com/lucasperes/n8n-execution-tool'
+const GITHUB_URL = 'https://github.com/LucasSilvaPeres/n8n-execution-tool'
 
 export default function Layout({ children }) {
   return (

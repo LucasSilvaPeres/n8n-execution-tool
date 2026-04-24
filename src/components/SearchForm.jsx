@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getExecutions, getExecution, getWorkflowIdByWebhook } from '../services/n8nApi.js'
+import { findExecutionsInRange, getExecution, getWorkflowIdByWebhook } from '../services/n8nApi.js'
 
 function Field({ label, id, required, children }) {
   return (
@@ -12,7 +12,7 @@ function Field({ label, id, required, children }) {
   )
 }
 
-export default function SearchForm({ onExecutionReady }) {
+export default function SearchForm({ onExecutionReady, onExecutionsReady }) {
   const [n8nUrl, setN8nUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [workflowId, setWorkflowId] = useState('')
@@ -23,7 +23,6 @@ export default function SearchForm({ onExecutionReady }) {
   const [rangeEnd, setRangeEnd] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [executions, setExecutions] = useState(null)
 
   async function handleJsonFile(e) {
     const file = e.target.files[0]
@@ -31,7 +30,9 @@ export default function SearchForm({ onExecutionReady }) {
     try {
       const text = await file.text()
       const parsed = JSON.parse(text)
-      onExecutionReady(parsed)
+      // n8n wraps single-execution exports as { data: { ...execution } }
+      const exec = parsed?.data?.id !== undefined ? parsed.data : parsed
+      onExecutionReady(exec)
     } catch {
       setError('Invalid JSON file')
     }
@@ -61,35 +62,21 @@ export default function SearchForm({ onExecutionReady }) {
 
       let startedAfter, startedBefore
       if (dateMode === 'specific') {
-        startedAfter = new Date(specificDate + 'T00:00:00Z').toISOString()
-        startedBefore = new Date(specificDate + 'T23:59:59Z').toISOString()
+        startedAfter = new Date(specificDate + 'T00:00:00').toISOString()
+        startedBefore = new Date(specificDate + 'T23:59:59').toISOString()
       } else {
-        startedAfter = new Date(rangeStart + 'T00:00:00Z').toISOString()
-        startedBefore = new Date(rangeEnd + 'T23:59:59Z').toISOString()
+        startedAfter = new Date(rangeStart).toISOString()
+        startedBefore = new Date(rangeEnd).toISOString()
       }
 
-      const result = await getExecutions(n8nUrl.trim(), apiKey.trim(), wfId, startedAfter, startedBefore)
-      const list = result.data || []
+      const list = await findExecutionsInRange(n8nUrl.trim(), apiKey.trim(), wfId, startedAfter, startedBefore)
       if (list.length === 0) { setError('No executions found for the given criteria'); return }
       if (list.length === 1) {
         const full = await getExecution(n8nUrl.trim(), apiKey.trim(), list[0].id)
         onExecutionReady(full)
       } else {
-        setExecutions(list)
+        onExecutionsReady(list, { n8nUrl: n8nUrl.trim(), apiKey: apiKey.trim() })
       }
-    } catch (err) {
-      setError(err.message || 'An error occurred')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function selectExecution(execId) {
-    setLoading(true)
-    setError('')
-    try {
-      const full = await getExecution(n8nUrl.trim(), apiKey.trim(), execId)
-      onExecutionReady(full)
     } catch (err) {
       setError(err.message || 'An error occurred')
     } finally {
@@ -162,10 +149,10 @@ export default function SearchForm({ onExecutionReady }) {
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <Field label="From" id="rangeStart" required>
-                  <input id="rangeStart" type="date" value={rangeStart} onChange={e => setRangeStart(e.target.value)} className={inputClass} />
+                  <input id="rangeStart" type="datetime-local" value={rangeStart} onChange={e => setRangeStart(e.target.value)} className={inputClass} />
                 </Field>
                 <Field label="To" id="rangeEnd" required>
-                  <input id="rangeEnd" type="date" value={rangeEnd} onChange={e => setRangeEnd(e.target.value)} className={inputClass} />
+                  <input id="rangeEnd" type="datetime-local" value={rangeEnd} onChange={e => setRangeEnd(e.target.value)} className={inputClass} />
                 </Field>
               </div>
             )}
@@ -180,28 +167,6 @@ export default function SearchForm({ onExecutionReady }) {
             {loading ? 'Searching…' : 'Search'}
           </button>
         </form>
-
-        {/* Execution list when multiple results */}
-        {executions && executions.length > 1 && (
-          <div className="mt-4 bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-100 text-sm font-medium text-gray-700">
-              {executions.length} executions found — select one:
-            </div>
-            <ul className="divide-y divide-gray-100 max-h-72 overflow-y-auto">
-              {executions.map(exec => (
-                <li key={exec.id}>
-                  <button onClick={() => selectExecution(exec.id)} disabled={loading}
-                    className="w-full text-left px-4 py-3 hover:bg-gray-50 disabled:opacity-50 flex items-center justify-between">
-                    <span className="text-sm text-gray-800">#{exec.id}</span>
-                    <span className="text-xs text-gray-400">
-                      {exec.startedAt ? new Date(exec.startedAt).toLocaleString() : ''}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
 
         {/* JSON file upload */}
         <div className="mt-4 bg-white rounded-2xl border border-dashed border-gray-300 p-4 text-center">

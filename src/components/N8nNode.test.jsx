@@ -12,7 +12,7 @@ describe('N8nNode', () => {
 
   it('shows success indicator for success status', () => {
     wrap(<N8nNode data={{ label: 'A', nodeType: 'n8n-nodes-base.start', status: 'success', runData: null }} />)
-    expect(screen.getByTestId('status-indicator')).toHaveClass('bg-green-500')
+    expect(screen.getByTestId('status-indicator')).toHaveClass('bg-green-400')
   })
 
   it('shows error indicator for error status', () => {

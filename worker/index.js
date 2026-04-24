@@ -70,9 +70,7 @@ function isPrivateOrRestricted(url) {
     hostname.startsWith('192.168.') ||
     hostname.startsWith('10.') ||
     hostname.startsWith('172.16.') ||
-    hostname === '169.254.169.254' ||
-    hostname.endsWith('.internal') ||
-    hostname.endsWith('.local')
+    hostname === '169.254.169.254'
   )
 }
 

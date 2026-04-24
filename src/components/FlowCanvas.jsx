@@ -9,9 +9,10 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import N8nNode from './N8nNode.jsx'
+import StickyNote from './StickyNote.jsx'
 import NodeDetailPanel from './NodeDetailPanel.jsx'
 
-const nodeTypes = { n8nNode: N8nNode }
+const nodeTypes = { n8nNode: N8nNode, stickyNote: StickyNote }
 
 export default function FlowCanvas({ nodes: initialNodes, edges: initialEdges }) {
   const [nodes, , onNodesChange] = useNodesState(initialNodes)
@@ -19,6 +20,7 @@ export default function FlowCanvas({ nodes: initialNodes, edges: initialEdges })
   const [selectedNode, setSelectedNode] = useState(null)
 
   const onNodeClick = useCallback((_, node) => {
+    if (node.type === 'stickyNote') return
     setSelectedNode(prev => prev?.id === node.id ? null : node)
   }, [])
 

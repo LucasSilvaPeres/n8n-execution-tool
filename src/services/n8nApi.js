@@ -13,14 +13,43 @@ function proxyFetch(n8nUrl, path, apiKey, queryParams = {}) {
   })
 }
 
-export async function getExecutions(n8nUrl, apiKey, workflowId, startedAfter, startedBefore) {
-  const res = await proxyFetch(n8nUrl, '/executions', apiKey, {
-    workflowId,
-    startedAfter,
-    startedBefore,
-    limit: 100,
-    includeData: 'true',
-  })
+export async function findExecutionsInRange(n8nUrl, apiKey, workflowId, startedAfter, startedBefore) {
+  const after = new Date(startedAfter)
+  const before = new Date(startedBefore)
+  const found = []
+  let cursor = undefined
+
+  while (true) {
+    const params = { workflowId, includeData: 'false', limit: 100 }
+    if (cursor) params.cursor = cursor
+
+    const res = await proxyFetch(n8nUrl, '/executions', apiKey, params)
+    if (!res.ok) throw new Error(`n8n API error: ${res.status}`)
+    const result = await res.json()
+    const list = result.data || []
+
+    if (list.length === 0) break
+
+    for (const exec of list) {
+      const startedAt = new Date(exec.startedAt)
+      if (startedAt >= after && startedAt <= before) {
+        found.push(exec)
+      }
+    }
+
+    // Executions ordered desc — stop when oldest page entry is before range
+    const oldest = list[list.length - 1]
+    if (oldest && new Date(oldest.startedAt) < after) break
+
+    if (!result.nextCursor) break
+    cursor = result.nextCursor
+  }
+
+  return found
+}
+
+export async function getWorkflow(n8nUrl, apiKey, workflowId) {
+  const res = await proxyFetch(n8nUrl, `/workflows/${workflowId}`, apiKey)
   if (!res.ok) throw new Error(`n8n API error: ${res.status}`)
   return res.json()
 }
@@ -30,7 +59,11 @@ export async function getExecution(n8nUrl, apiKey, executionId) {
     includeData: 'true',
   })
   if (!res.ok) throw new Error(`n8n API error: ${res.status}`)
-  return res.json()
+  const execution = await res.json()
+  if (!execution.workflowData && execution.workflowId) {
+    execution.workflowData = await getWorkflow(n8nUrl, apiKey, execution.workflowId)
+  }
+  return execution
 }
 
 export async function getWorkflowIdByWebhook(n8nUrl, apiKey, webhookUrl) {
