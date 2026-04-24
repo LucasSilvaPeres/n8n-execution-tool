@@ -29,6 +29,13 @@ export default {
       });
     }
 
+    if (isPrivateOrRestricted(parsedTarget)) {
+      return new Response(JSON.stringify({ error: 'Target URL not allowed' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders() },
+      });
+    }
+
     const forwardHeaders = new Headers();
     for (const key of ALLOWED_HEADERS) {
       const value = request.headers.get(key);
@@ -52,6 +59,22 @@ export default {
     });
   },
 };
+
+function isPrivateOrRestricted(url) {
+  if (!['http:', 'https:'].includes(url.protocol)) return true
+  const hostname = url.hostname
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname.startsWith('192.168.') ||
+    hostname.startsWith('10.') ||
+    hostname.startsWith('172.16.') ||
+    hostname === '169.254.169.254' ||
+    hostname.endsWith('.internal') ||
+    hostname.endsWith('.local')
+  )
+}
 
 function corsHeaders() {
   return {

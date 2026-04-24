@@ -61,11 +61,11 @@ export default function SearchForm({ onExecutionReady }) {
 
       let startedAfter, startedBefore
       if (dateMode === 'specific') {
-        startedAfter = new Date(specificDate + 'T00:00:00').toISOString()
-        startedBefore = new Date(specificDate + 'T23:59:59').toISOString()
+        startedAfter = new Date(specificDate + 'T00:00:00Z').toISOString()
+        startedBefore = new Date(specificDate + 'T23:59:59Z').toISOString()
       } else {
-        startedAfter = new Date(rangeStart + 'T00:00:00').toISOString()
-        startedBefore = new Date(rangeEnd + 'T23:59:59').toISOString()
+        startedAfter = new Date(rangeStart + 'T00:00:00Z').toISOString()
+        startedBefore = new Date(rangeEnd + 'T23:59:59Z').toISOString()
       }
 
       const result = await getExecutions(n8nUrl.trim(), apiKey.trim(), wfId, startedAfter, startedBefore)
@@ -91,7 +91,7 @@ export default function SearchForm({ onExecutionReady }) {
       const full = await getExecution(n8nUrl.trim(), apiKey.trim(), execId)
       onExecutionReady(full)
     } catch (err) {
-      setError(err.message)
+      setError(err.message || 'An error occurred')
     } finally {
       setLoading(false)
     }

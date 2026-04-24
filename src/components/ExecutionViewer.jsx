@@ -52,6 +52,14 @@ export default function ExecutionViewer({ execution, onBack }) {
         >
           Download JSON
         </button>
+        <a
+          href="https://github.com/lucasperes/n8n-execution-tool"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs text-gray-400 hover:text-gray-600 hidden sm:block"
+        >
+          GitHub
+        </a>
       </div>
 
       {/* Canvas */}

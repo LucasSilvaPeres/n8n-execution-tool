@@ -6,7 +6,7 @@ export function executionToFlow(execution) {
 
   const nodes = rawNodes.map(node => ({
     id: node.id || node.name,
-    position: { x: node.position[0], y: node.position[1] },
+    position: { x: (node.position ?? [0, 0])[0], y: (node.position ?? [0, 0])[1] },
     type: 'n8nNode',
     data: {
       label: node.name,
