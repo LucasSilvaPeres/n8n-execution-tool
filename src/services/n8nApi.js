@@ -45,7 +45,7 @@ export async function getWorkflowIdByWebhook(n8nUrl, apiKey, webhookUrl) {
   for (const workflow of workflows) {
     for (const node of workflow.nodes || []) {
       const nodePath = node.parameters?.path || ''
-      if (nodePath && (nodePath === hookId || webhookPath.includes(nodePath))) {
+      if (nodePath && (nodePath === hookId || webhookPath.endsWith('/' + nodePath))) {
         return workflow.id
       }
     }
